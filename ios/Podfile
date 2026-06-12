@@ -31,5 +31,37 @@ target 'PrestigeCrownCasinoVisit' do
       :mac_catalyst_enabled => false,
       # :ccache_enabled => true
     )
+
+    installer.pods_project.targets.each do |target|
+      next unless target.name == 'fmt'
+
+      target.build_configurations.each do |build_config|
+        build_config.build_settings['CLANG_CXX_LANGUAGE_STANDARD'] = 'c++17'
+
+        definitions = build_config.build_settings['GCC_PREPROCESSOR_DEFINITIONS']
+        definitions = ['$(inherited)'] if definitions.nil?
+        definitions = [definitions] if definitions.is_a?(String)
+        definitions << 'FMT_USE_CONSTEVAL=0' unless definitions.include?('FMT_USE_CONSTEVAL=0')
+        build_config.build_settings['GCC_PREPROCESSOR_DEFINITIONS'] = definitions
+      end
+    end
+
+    fmt_base_header = File.join(installer.sandbox.root.to_s, 'fmt', 'include', 'fmt', 'base.h')
+    if File.exist?(fmt_base_header)
+      fmt_base = File.read(fmt_base_header)
+      patched_fmt_base = fmt_base.gsub('#  define FMT_USE_CONSTEVAL 1', '#  define FMT_USE_CONSTEVAL 0')
+      if patched_fmt_base != fmt_base
+        original_mode = File.stat(fmt_base_header).mode
+        File.chmod(original_mode | 0200, fmt_base_header)
+        File.write(fmt_base_header, patched_fmt_base)
+        File.chmod(original_mode, fmt_base_header)
+      end
+    end
+
+    Dir.glob(File.join(installer.sandbox.root.to_s, 'Target Support Files', 'fmt', 'fmt.*.xcconfig')).each do |xcconfig|
+      config = File.read(xcconfig)
+      patched_config = config.gsub('CLANG_CXX_LANGUAGE_STANDARD = c++20', 'CLANG_CXX_LANGUAGE_STANDARD = c++17')
+      File.write(xcconfig, patched_config) if patched_config != config
+    end
   end
 end
